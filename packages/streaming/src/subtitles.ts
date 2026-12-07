@@ -1,4 +1,4 @@
-import { runCommand, type CommandRunner } from "./process.js";
+import { failureDetail, runCommand, type CommandRunner } from "./process.js";
 
 export interface SubtitleExtractOptions {
   readonly ffmpegPath?: string;
@@ -34,7 +34,7 @@ export async function extractWebVtt(
   ]);
   if (result.exitCode !== 0) {
     throw new Error(
-      `Subtitle extraction failed for ${path} stream ${streamIndex}: ${result.stderr.trim() || `exit code ${result.exitCode}`}`,
+      `Subtitle extraction failed for ${path} stream ${streamIndex}: ${failureDetail(result)}`,
     );
   }
   return result.stdout;

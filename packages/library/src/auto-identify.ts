@@ -1,5 +1,6 @@
-import type { LibraryNode, LibraryRepository } from "@tessatv/domain";
+import { externalIdFor, type LibraryNode, type LibraryRepository } from "@tessatv/domain";
 import type { MetadataMediaKind, MetadataProvider } from "@tessatv/metadata";
+import { applyIdentification, type NodeFailure, nodeFailure } from "./identify.js";
 import { listIdentifiableRoots, type MetadataProvidersByKind } from "./metadata-sweep.js";
 
 export interface AutoIdentifyMatch {
@@ -15,11 +16,7 @@ export interface AutoIdentifyMiss {
   readonly title: string;
 }
 
-export interface AutoIdentifyError {
-  readonly nodeId: string;
-  readonly title: string;
-  readonly message: string;
-}
+export type AutoIdentifyError = NodeFailure;
 
 export interface AutoIdentifySummary {
   readonly identified: readonly AutoIdentifyMatch[];
@@ -43,18 +40,7 @@ async function identifyOne(
   const details = await provider.fetchDetails(topMatch.externalId, mediaKind);
   if (!details) return null;
 
-  const externalIds = [
-    ...node.externalIds.filter((externalId) => externalId.provider !== provider.id),
-    { provider: provider.id, entityType: "library_node" as const, entityId: node.id, providerId: topMatch.externalId },
-  ];
-
-  await repository.updateNode({
-    ...node,
-    title: details.title,
-    sortTitle: details.title.toLowerCase(),
-    externalIds,
-    updatedAt: new Date(),
-  });
+  await applyIdentification(repository, node, provider.id, topMatch.externalId, details);
 
   return {
     nodeId: node.id,
@@ -87,7 +73,7 @@ export async function autoIdentifyLibrary(
   let alreadyIdentified = 0;
 
   for (const { node, mediaKind, provider } of roots) {
-    if (node.externalIds.some((externalId) => externalId.provider === provider.id)) {
+    if (externalIdFor(node, provider.id)) {
       alreadyIdentified++;
       continue;
     }
@@ -100,7 +86,7 @@ export async function autoIdentifyLibrary(
         noMatch.push({ nodeId: node.id, title: node.title });
       }
     } catch (error) {
-      errors.push({ nodeId: node.id, title: node.title, message: error instanceof Error ? error.message : String(error) });
+      errors.push(nodeFailure(node, error));
     }
   }
 

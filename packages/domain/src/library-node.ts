@@ -36,3 +36,8 @@ export interface LibraryNode {
   readonly createdAt: Date;
   readonly updatedAt: Date;
 }
+
+/** How a title sorts: case-insensitively. One place, so every writer of `sortTitle` agrees. */
+export function sortTitleFor(title: string): string {
+  return title.toLowerCase();
+}

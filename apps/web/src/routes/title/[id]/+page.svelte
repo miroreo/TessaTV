@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { UnitSummary } from "@tessatv/domain";
   import { invalidateAll } from "$app/navigation";
-  import { episodeCode, formatTime, progressFraction } from "$lib/api.js";
+  import { episodeCode, errorMessage, formatTime, progressFraction } from "$lib/api.js";
   import Icon from "$lib/Icon.svelte";
   import IdentifyDialog from "$lib/IdentifyDialog.svelte";
   import { forgetPosition, setWatched } from "$lib/watched.js";
@@ -38,7 +38,7 @@
       else await setWatched(units.map((unit) => unit.id), action === "watched");
       await invalidateAll();
     } catch (cause) {
-      actionError = (cause as Error).message;
+      actionError = errorMessage(cause);
     }
   }
 

@@ -1,4 +1,11 @@
-import type { LibraryFolderRepository, LibraryRepository, LibraryScanResult, LibraryScanStatus, MediaAvailabilityRepository } from "@tessatv/domain";
+import {
+  errorMessage,
+  type LibraryFolderRepository,
+  type LibraryRepository,
+  type LibraryScanResult,
+  type LibraryScanStatus,
+  type MediaAvailabilityRepository,
+} from "@tessatv/domain";
 import { scanLibrary, type MetadataProvidersByKind } from "@tessatv/library";
 
 export interface LibraryScannerDependencies {
@@ -61,7 +68,7 @@ export class LibraryScanner {
         markedMissing: 0,
         restored: 0,
         skippedFolders: [],
-        error: (error as Error).message,
+        error: errorMessage(error),
       };
     }
     return this.last;

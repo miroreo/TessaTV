@@ -58,3 +58,17 @@ export interface WantedSubtitle {
   readonly mediaFileId: string;
   readonly videoPath: string;
 }
+
+/** Subtitle formats that are plain text (as opposed to image-based ones like `sub`), in order
+ * of preference: when an archive holds several, the earliest format wins. */
+export const TEXT_SUBTITLE_FORMATS = ["srt", "ass", "ssa", "vtt"] as const;
+export type TextSubtitleFormat = (typeof TEXT_SUBTITLE_FORMATS)[number];
+
+export function isTextSubtitleFormat(format: string): format is TextSubtitleFormat {
+  return (TEXT_SUBTITLE_FORMATS as readonly string[]).includes(format);
+}
+
+/** `pt-BR` → `pt`. */
+export function primaryLanguage(code: string): string {
+  return code.split("-")[0] ?? code;
+}

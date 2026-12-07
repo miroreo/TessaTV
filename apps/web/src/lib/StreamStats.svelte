@@ -9,7 +9,7 @@
 
 <script lang="ts">
   import type { PlaybackSessionResponse, PlaybackStatsResponse } from "@tessatv/domain";
-  import { api, formatTime } from "$lib/api.js";
+  import { api, errorMessage, formatTime } from "$lib/api.js";
   import Icon from "$lib/Icon.svelte";
   import type Hls from "hls.js";
   import { onDestroy } from "svelte";
@@ -64,7 +64,7 @@
       server = await api<PlaybackStatsResponse>(fetch, `/api/playback/${unitId}/stats${query}`);
       serverError = null;
     } catch (cause) {
-      serverError = (cause as Error).message;
+      serverError = errorMessage(cause);
     }
   }
 

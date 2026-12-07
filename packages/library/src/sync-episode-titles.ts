@@ -1,12 +1,9 @@
-import type { LibraryNode, LibraryRepository } from "@tessatv/domain";
+import { externalIdFor, type LibraryNode, type LibraryRepository, sortTitleFor } from "@tessatv/domain";
 import type { MetadataProvider } from "@tessatv/metadata";
+import { type NodeFailure, nodeFailure } from "./identify.js";
 import { listIdentifiableRoots, type MetadataProvidersByKind } from "./metadata-sweep.js";
 
-export interface EpisodeTitleSyncError {
-  readonly nodeId: string;
-  readonly title: string;
-  readonly message: string;
-}
+export type EpisodeTitleSyncError = NodeFailure;
 
 export interface EpisodeTitleSyncSummary {
   /** Episodes whose title was changed to the provider's. */
@@ -28,7 +25,7 @@ export async function syncSeriesEpisodeTitles(
   provider: MetadataProvider,
   series: LibraryNode,
 ): Promise<number> {
-  const external = series.externalIds.find((externalId) => externalId.provider === provider.id);
+  const external = externalIdFor(series, provider.id);
   if (!external || !provider.fetchEpisodes) return 0;
 
   const titles = new Map<string, string>();
@@ -46,7 +43,7 @@ export async function syncSeriesEpisodeTitles(
         if (!title) continue;
         if (unit.title !== title) await repository.updateUnit({ ...unit, title, updatedAt: new Date() });
         if (node.title !== title) {
-          await repository.updateNode({ ...node, title, sortTitle: title.toLowerCase(), updatedAt: new Date() });
+          await repository.updateNode({ ...node, title, sortTitle: sortTitleFor(title), updatedAt: new Date() });
         }
         if (unit.title !== title || node.title !== title) changed = true;
       }
@@ -71,7 +68,7 @@ export async function syncEpisodeTitles(
     try {
       retitled += await syncSeriesEpisodeTitles(repository, provider, node);
     } catch (error) {
-      errors.push({ nodeId: node.id, title: node.title, message: error instanceof Error ? error.message : String(error) });
+      errors.push(nodeFailure(node, error));
     }
   }
   return { retitled, errors };

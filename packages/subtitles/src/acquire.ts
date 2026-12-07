@@ -1,4 +1,6 @@
 import {
+  externalIdFor,
+  primaryLanguage,
   subtitleSlotKey,
   type LibraryNode,
   type LibraryRepository,
@@ -53,10 +55,6 @@ async function rootNode(library: SubtitleAcquirerDeps["library"], unit: Unit): P
   return node;
 }
 
-function idFor(node: LibraryNode, provider: string): string | undefined {
-  return node.externalIds.find((id) => id.provider === provider)?.providerId;
-}
-
 /**
  * Fills one subtitle slot for one unit: skip if the video already has the track, otherwise
  * search, download the best acceptable candidate, write it beside the video and record it. A
@@ -87,9 +85,9 @@ export class SubtitleAcquirer {
 
     const [season, episode] = unit.sequence.path;
     const isEpisode = season !== undefined && episode !== undefined;
-    const tmdb = idFor(root, "tmdb");
-    const tvdb = idFor(root, "tvdb");
-    const imdb = idFor(root, "imdb");
+    const tmdb = externalIdFor(root, "tmdb")?.providerId;
+    const tvdb = externalIdFor(root, "tvdb")?.providerId;
+    const imdb = externalIdFor(root, "imdb")?.providerId;
     const movieHash = await this.deps.hashVideo?.(wanted.videoPath);
     const fileName = wanted.videoPath.split("/").pop() ?? wanted.videoPath;
     const query: SubtitleQuery = {
@@ -138,7 +136,7 @@ export class SubtitleAcquirer {
   private async embeddedMatch(videoPath: string, preference: SubtitlePreference): Promise<boolean> {
     if (!this.deps.embeddedTracks) return false;
     const tracks = await this.deps.embeddedTracks(videoPath);
-    const wanted = preference.language.split("-")[0];
-    return tracks.some((track) => track.language?.split("-")[0] === wanted && track.forced === preference.forced);
+    const wanted = primaryLanguage(preference.language);
+    return tracks.some((track) => track.language != null && primaryLanguage(track.language) === wanted && track.forced === preference.forced);
   }
 }

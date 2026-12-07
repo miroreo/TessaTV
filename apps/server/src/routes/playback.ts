@@ -2,12 +2,14 @@ import { readFile, stat } from "node:fs/promises";
 import { basename, dirname } from "node:path";
 import send from "@fastify/send";
 import {
+  errorMessage,
   EXTERNAL_SUBTITLE_INDEX_BASE,
   isCompletedPosition,
   isPlayable,
   type FileHealthRepository,
   type LibraryRepository,
   type LoudnessRepository,
+  isTextSubtitleFormat,
   normalizationGainDb,
   type MediaFile,
   type PlaybackInfoResponse,
@@ -173,7 +175,7 @@ export function registerPlaybackRoutes(server: FastifyInstance, deps: PlaybackDe
   /** Subtitle files beside the video, in a stable order, so their position in it is their index. */
   async function externalSubtitles(unitId: string): Promise<SubtitleFile[]> {
     const files = (await deps.subtitleRepository?.listForUnit(unitId)) ?? [];
-    return files.filter((file) => ["srt", "ass", "ssa", "vtt"].includes(file.format)).sort((a, b) => a.path.localeCompare(b.path));
+    return files.filter((file) => isTextSubtitleFormat(file.format)).sort((a, b) => a.path.localeCompare(b.path));
   }
 
   function externalSubtitleUrl(unitId: string, file: SubtitleFile): string {
@@ -400,8 +402,8 @@ export function registerPlaybackRoutes(server: FastifyInstance, deps: PlaybackDe
         transcode = await transcodes.seek(request.body.transcodeId, request.body.seconds);
       } catch (error) {
         // The client answers this by starting over a fallback level down.
-        app.log.warn({ error: (error as Error).message }, "transcode failed to restart after a seek");
-        return reply.code(502).send({ error: "transcode_failed", message: (error as Error).message });
+        app.log.warn({ error: errorMessage(error) }, "transcode failed to restart after a seek");
+        return reply.code(502).send({ error: "transcode_failed", message: errorMessage(error) });
       }
       if (!transcode) return reply.code(404).send({ error: "not_found" });
       return hlsResponse(request.params.unitId, transcode);

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { access, mkdir, rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { buildTranscodeArgs, PLAYLIST_FILENAME, type HlsOutputOptions } from "./ffmpeg-args.js";
 import { FfmpegProgressParser } from "./ffmpeg-progress.js";
+import { pathExists } from "./fs.js";
 import type { HardwareAccel } from "./hardware-accel/hardware-accel.js";
 import type { PlaybackPlan } from "./playback-plan.js";
 import { spawnProcess, type ProcessSpawner, type SpawnedProcess } from "./process.js";
@@ -123,7 +124,7 @@ export class TranscodeSession {
   async waitForPlaylist(timeoutMs = 30_000, pollMs = 100): Promise<string> {
     const deadline = Date.now() + timeoutMs;
     for (;;) {
-      if (await access(this.playlistPath).then(() => true, () => false)) return this.playlistPath;
+      if (await pathExists(this.playlistPath)) return this.playlistPath;
       if (this.currentState !== "running") {
         const result = await this.done;
         throw new Error(`Transcode ${result.state} before producing a playlist${result.error ? `: ${result.error}` : ""}`);

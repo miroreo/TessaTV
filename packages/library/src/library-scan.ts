@@ -1,16 +1,17 @@
-import { access, readdir } from "node:fs/promises";
+import { readdir } from "node:fs/promises";
 import type { LibraryFolder, LibraryRepository, MediaAvailabilityRepository } from "@tessatv/domain";
 import { autoIdentifyLibrary, type AutoIdentifySummary } from "./auto-identify.js";
-import { importMovies, importShows } from "./importer.js";
+import { pathExists } from "./fs.js";
+import { type ImportCounts, importMovies, importShows } from "./importer.js";
 import { mergeDuplicateSeries, type MergeDuplicateSeriesSummary } from "./merge-duplicate-series.js";
 import type { MetadataProvidersByKind } from "./metadata-sweep.js";
-import { scanMoviesDirectory } from "./scan-movies.js";
+import { type ScanSkip, scanMoviesDirectory } from "./scan-movies.js";
 import { scanShowsDirectory } from "./scan-shows.js";
 import { type EpisodeTitleSyncSummary, syncEpisodeTitles } from "./sync-episode-titles.js";
 
 export interface ImportFoldersResult {
-  movies?: { created: number; skipped: number; relinked: number; skippedFolders: { path: string; reason: string }[] };
-  shows?: { created: number; skipped: number; relinked: number; seriesFound: number };
+  movies?: ImportCounts & { skippedFolders: ScanSkip[] };
+  shows?: ImportCounts & { seriesFound: number };
   identify?: AutoIdentifySummary;
   duplicateSeries?: MergeDuplicateSeriesSummary;
   episodeTitles?: EpisodeTitleSyncSummary;
@@ -69,7 +70,7 @@ export interface LibraryScanSummary {
   readonly import: ImportFoldersResult;
   readonly markedMissing: number;
   readonly restored: number;
-  readonly skippedFolders: readonly { readonly path: string; readonly reason: string }[];
+  readonly skippedFolders: readonly ScanSkip[];
 }
 
 export interface LibraryScanDependencies {
@@ -80,7 +81,6 @@ export interface LibraryScanDependencies {
   readonly exists?: (path: string) => Promise<boolean>;
 }
 
-const pathExists = (path: string) => access(path).then(() => true, () => false);
 
 /**
  * Why a folder can't be trusted this run, or null if it can. An empty folder counts as
@@ -103,7 +103,7 @@ async function folderProblem(path: string): Promise<string | null> {
  */
 export async function scanLibrary(folders: readonly LibraryFolder[], deps: LibraryScanDependencies): Promise<LibraryScanSummary> {
   const exists = deps.exists ?? pathExists;
-  const skippedFolders: { path: string; reason: string }[] = [];
+  const skippedFolders: ScanSkip[] = [];
   const reachable: LibraryFolder[] = [];
   for (const folder of folders) {
     const problem = await folderProblem(folder.path);

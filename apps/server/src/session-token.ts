@@ -17,10 +17,18 @@ export function readSessionToken(request: FastifyRequest): string | null {
   return request.cookies[SESSION_COOKIE] ?? null;
 }
 
-function cookieOptions(request: FastifyRequest) {
-  // `Secure` only over HTTPS: the LAN/Tailscale dev setup is plain HTTP, where a Secure
-  // cookie would never be sent back.
-  return { path: "/", httpOnly: true, sameSite: "lax", secure: request.protocol === "https" } as const;
+/** The device a sign-in came from, as the session list shows it. */
+export function clientName(request: FastifyRequest): string | null {
+  return request.headers["user-agent"]?.slice(0, 200) ?? null;
+}
+
+/**
+ * Options for every cookie the server sets: HttpOnly, and Lax so a provider's redirect back
+ * (a cross-site top-level navigation) still carries it. `Secure` only over HTTPS: the
+ * LAN/Tailscale dev setup is plain HTTP, where a Secure cookie would never be sent back.
+ */
+export function cookieOptions(request: FastifyRequest, path = "/") {
+  return { path, httpOnly: true, sameSite: "lax", secure: request.protocol === "https" } as const;
 }
 
 export function setSessionCookie(request: FastifyRequest, reply: FastifyReply, token: string): void {

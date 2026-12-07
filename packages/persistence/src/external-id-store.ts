@@ -1,6 +1,7 @@
 import type { ExternalId, ExternalIdEntityType } from "@tessatv/domain";
 import { eq, and, inArray, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "./db.js";
+import { toDomainExternalId } from "./mappers.js";
 import { externalId as externalIdTable } from "./schema.js";
 
 /**
@@ -17,12 +18,7 @@ export async function loadExternalIds(
     .from(externalIdTable)
     .where(and(eq(externalIdTable.entityType, entityType), eq(externalIdTable.entityId, entityId)));
 
-  return rows.map((row) => ({
-    provider: row.provider,
-    entityType: row.entityType as ExternalIdEntityType,
-    entityId: row.entityId,
-    providerId: row.providerId,
-  }));
+  return rows.map(toDomainExternalId);
 }
 
 /**
@@ -43,12 +39,7 @@ export async function loadExternalIdsGrouped(
   const grouped = new Map<string, ExternalId[]>();
   for (const row of rows) {
     const ids = grouped.get(row.entityId) ?? [];
-    ids.push({
-      provider: row.provider,
-      entityType: row.entityType as ExternalIdEntityType,
-      entityId: row.entityId,
-      providerId: row.providerId,
-    });
+    ids.push(toDomainExternalId(row));
     grouped.set(row.entityId, ids);
   }
   return grouped;

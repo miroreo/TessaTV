@@ -1,5 +1,5 @@
 import { extname } from "node:path";
-import { runCommand, type CommandRunner } from "./process.js";
+import { failureDetail, runCommand, type CommandRunner } from "./process.js";
 
 interface StreamInfoBase {
   /** ffmpeg's absolute stream index within the file (what `-map 0:<index>` takes). */
@@ -173,7 +173,7 @@ export async function probeMedia(path: string, options: ProbeOptions = {}): Prom
     path,
   ]);
   if (result.exitCode !== 0) {
-    throw new Error(`ffprobe failed for ${path}: ${result.stderr.trim() || `exit code ${result.exitCode}`}`);
+    throw new Error(`ffprobe failed for ${path}: ${failureDetail(result)}`);
   }
   return parseFfprobeOutput(path, JSON.parse(result.stdout));
 }

@@ -1,5 +1,6 @@
-import type { LibraryRepository, MediaTypeId } from "@tessatv/domain";
+import { externalIdFor, type LibraryNode, type LibraryRepository, type MediaTypeId } from "@tessatv/domain";
 import {
+  applyIdentification,
   autoIdentifyLibrary,
   type MetadataProvidersByKind,
   normalizeSeriesTitle,
@@ -7,7 +8,7 @@ import {
   syncSeriesEpisodeTitles,
 } from "@tessatv/library";
 import { type MetadataMediaKind, type MetadataProvider, toMetadataMediaKind } from "@tessatv/metadata";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 
@@ -42,12 +43,40 @@ const DISABLED_RESPONSE = {
   message: "No metadata provider configured for this media type — set TMDB_API_KEY and/or TVDB_API_KEY",
 };
 
+type Identifiable = { node: LibraryNode; mediaKind: MetadataMediaKind; provider: MetadataProvider };
+
 export function registerLibraryMetadataRoutes(
   server: FastifyInstance,
   libraryRepository: LibraryRepository,
   metadataProviders: MetadataProvidersByKind,
 ): void {
   const app = server.withTypeProvider<ZodTypeProvider>();
+
+  /** The node, its media kind and the provider to ask about it; or, having already sent the
+   * 404/400/503 that explains why there's none, null. */
+  async function loadIdentifiable(
+    reply: FastifyReply,
+    id: string,
+    providerOverride: string | undefined,
+  ): Promise<Identifiable | null> {
+    const node = await libraryRepository.getNode(id);
+    if (!node) {
+      await reply.code(404).send({ error: "not_found" });
+      return null;
+    }
+    const mediaKind = toIdentifiableMediaKind(node.mediaType, node.parentId);
+    if (!mediaKind) {
+      await reply.code(400).send({ error: "unsupported_media_type", mediaType: node.mediaType });
+      return null;
+    }
+    const provider = resolveProvider(metadataProviders, mediaKind, providerOverride);
+    if (!provider) {
+      await reply.code(503).send(DISABLED_RESPONSE);
+      return null;
+    }
+    return { node, mediaKind, provider };
+  }
+
   app.get(
     "/api/library/:id/metadata/candidates",
     {
@@ -62,21 +91,9 @@ export function registerLibraryMetadataRoutes(
       },
     },
     async (request, reply) => {
-      const node = await libraryRepository.getNode(request.params.id);
-      if (!node) {
-        reply.code(404);
-        return { error: "not_found" };
-      }
-      const mediaKind = toIdentifiableMediaKind(node.mediaType, node.parentId);
-      if (!mediaKind) {
-        reply.code(400);
-        return { error: "unsupported_media_type", mediaType: node.mediaType };
-      }
-      const provider = resolveProvider(metadataProviders, mediaKind, request.query.provider);
-      if (!provider) {
-        reply.code(503);
-        return DISABLED_RESPONSE;
-      }
+      const identifiable = await loadIdentifiable(reply, request.params.id, request.query.provider);
+      if (!identifiable) return reply;
+      const { node, mediaKind, provider } = identifiable;
 
       // Searched by what the folder was called, not `node.title`: after a wrong match that is
       // already the wrong provider's canonical name, and re-searching it would find it again.
@@ -92,21 +109,9 @@ export function registerLibraryMetadataRoutes(
     "/api/library/:id/metadata/identify",
     { schema: { params: idParams, body: z.object({ externalId: z.string().min(1), provider: providerField }) } },
     async (request, reply) => {
-      const node = await libraryRepository.getNode(request.params.id);
-      if (!node) {
-        reply.code(404);
-        return { error: "not_found" };
-      }
-      const mediaKind = toIdentifiableMediaKind(node.mediaType, node.parentId);
-      if (!mediaKind) {
-        reply.code(400);
-        return { error: "unsupported_media_type", mediaType: node.mediaType };
-      }
-      const provider = resolveProvider(metadataProviders, mediaKind, request.body.provider);
-      if (!provider) {
-        reply.code(503);
-        return DISABLED_RESPONSE;
-      }
+      const identifiable = await loadIdentifiable(reply, request.params.id, request.body.provider);
+      if (!identifiable) return reply;
+      const { node, mediaKind, provider } = identifiable;
 
       const { externalId } = request.body;
       const details = await provider.fetchDetails(externalId, mediaKind);
@@ -115,28 +120,17 @@ export function registerLibraryMetadataRoutes(
         return { error: "external_id_not_found" };
       }
 
-      const externalIds = [
-        ...node.externalIds.filter((existing) => existing.provider !== provider.id),
-        { provider: provider.id, entityType: "library_node" as const, entityId: node.id, providerId: externalId },
-      ];
-
-      await libraryRepository.updateNode({
-        ...node,
-        title: details.title,
-        sortTitle: details.title.toLowerCase(),
-        externalIds,
-        updatedAt: new Date(),
-      });
+      const identified = await applyIdentification(libraryRepository, node, provider.id, externalId, details);
 
       // A series' episodes take the new match's names now, not at the next import. Best effort:
       // the identify itself has already succeeded, and the scheduled sync retries.
       if (mediaKind === "series") {
-        await syncSeriesEpisodeTitles(libraryRepository, provider, { ...node, externalIds }).catch((error: unknown) =>
+        await syncSeriesEpisodeTitles(libraryRepository, provider, identified).catch((error: unknown) =>
           request.log.warn({ err: error }, "episode title sync after identify failed"),
         );
       }
 
-      return { node: { ...node, title: details.title, externalIds }, details };
+      return { node: identified, details };
     },
   );
 
@@ -151,7 +145,7 @@ export function registerLibraryMetadataRoutes(
       }
       const mediaKind = toIdentifiableMediaKind(node.mediaType, node.parentId);
       const provider = mediaKind ? resolveProvider(metadataProviders, mediaKind, request.query.provider) : null;
-      const existing = provider && node.externalIds.find((externalId) => externalId.provider === provider.id);
+      const existing = provider && externalIdFor(node, provider.id);
       if (!mediaKind || !provider || !existing) {
         reply.code(404);
         return { error: "not_identified" };

@@ -1,8 +1,19 @@
 import type { SubtitleFile, SubtitleRepository, SubtitleSearchRecord, SubtitleSlot, WantedSubtitle } from "@tessatv/domain";
-import { subtitleSlotKey } from "@tessatv/domain";
+import { primaryLanguage, subtitleSlotKey } from "@tessatv/domain";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "./db.js";
 import { subtitleBlacklist, subtitleFile, subtitleSearch } from "./schema.js";
+
+/** A row of the playable-video queries below. */
+interface PlayableRow extends Record<string, unknown> {
+  unit_id: string;
+  media_file_id: string;
+  path: string;
+}
+
+function toWantedSubtitle(row: PlayableRow): WantedSubtitle {
+  return { unitId: row.unit_id, mediaFileId: row.media_file_id, videoPath: row.path };
+}
 
 function toFile(row: typeof subtitleFile.$inferSelect): SubtitleFile {
   return { ...row, source: row.source as SubtitleFile["source"] };
@@ -16,12 +27,12 @@ export class DrizzleSubtitleRepository implements SubtitleRepository {
   }
 
   async listPlayableFiles(): Promise<WantedSubtitle[]> {
-    const result = await this.db.execute<{ unit_id: string; media_file_id: string; path: string }>(sql`
+    const result = await this.db.execute<PlayableRow>(sql`
       select u.id as unit_id, mf.id as media_file_id, mf.path as path
       from unit u join media_file mf on mf.id = u.media_file_id
       where u.availability = 'available'
     `);
-    return result.rows.map((row) => ({ unitId: row.unit_id, mediaFileId: row.media_file_id, videoPath: row.path }));
+    return result.rows.map(toWantedSubtitle);
   }
 
   async listForUnit(unitId: string): Promise<SubtitleFile[]> {
@@ -44,7 +55,7 @@ export class DrizzleSubtitleRepository implements SubtitleRepository {
       await tx.execute(sql`
         delete from subtitle_search
         where unit_id = ${file.unitId}
-          and split_part(split_part(slot_key, '.', 1), '-', 1) = ${file.language.split("-")[0]!}
+          and split_part(split_part(slot_key, '.', 1), '-', 1) = ${primaryLanguage(file.language)}
           and (slot_key like '%.forced') = ${file.forced}
       `);
     });
@@ -56,7 +67,7 @@ export class DrizzleSubtitleRepository implements SubtitleRepository {
 
   async listWanting(slot: SubtitleSlot, now: Date, limit: number): Promise<WantedSubtitle[]> {
     // A regional file (pt-BR) fills a plain slot (pt), so a language match is by its first part.
-    const result = await this.db.execute<{ unit_id: string; media_file_id: string; path: string }>(sql`
+    const result = await this.db.execute<PlayableRow>(sql`
       select u.id as unit_id, mf.id as media_file_id, mf.path as path
       from unit u
       join media_file mf on mf.id = u.media_file_id
@@ -73,7 +84,7 @@ export class DrizzleSubtitleRepository implements SubtitleRepository {
       order by mf.imported_at desc
       limit ${limit}
     `);
-    return result.rows.map((row) => ({ unitId: row.unit_id, mediaFileId: row.media_file_id, videoPath: row.path }));
+    return result.rows.map(toWantedSubtitle);
   }
 
   async getSearchRecord(unitId: string, slotKey: string): Promise<SubtitleSearchRecord | null> {

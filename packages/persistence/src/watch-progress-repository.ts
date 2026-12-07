@@ -1,5 +1,6 @@
 import type { ImportedWatchProgress, WatchProgress, WatchProgressRepository } from "@tessatv/domain";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./db.js";
 import { heldWatchHistory, watchProgress } from "./schema.js";
 
@@ -15,9 +16,21 @@ function toDomain(row: typeof watchProgress.$inferSelect): WatchProgress {
   };
 }
 
-/** Takes the incoming value only when the incoming row is newer than the stored one. */
-function newerWins(column: { name: string }, table: string) {
-  return sql.raw(`case when excluded.updated_at > ${table}.updated_at then excluded.${column.name} else ${table}.${column.name} end`);
+/**
+ * The `on conflict do update` set that merges an incoming progress row into a stored one: the
+ * newer row's position wins, and the watched-at and updated-at times only move forward. Shared
+ * by the progress table and the history held for users who haven't signed in yet.
+ */
+function progressMergeSet(table: typeof watchProgress | typeof heldWatchHistory) {
+  const newerWins = (column: AnyPgColumn) =>
+    sql`case when excluded.updated_at > ${table.updatedAt} then excluded.${sql.identifier(column.name)} else ${column} end`;
+  return {
+    positionSeconds: newerWins(table.positionSeconds),
+    durationSeconds: sql`coalesce(${newerWins(table.durationSeconds)}, ${table.durationSeconds}, excluded.duration_seconds)`,
+    completed: newerWins(table.completed),
+    watchedAt: sql`greatest(${table.watchedAt}, excluded.watched_at)`,
+    updatedAt: sql`greatest(${table.updatedAt}, excluded.updated_at)`,
+  };
 }
 
 export class DrizzleWatchProgressRepository implements WatchProgressRepository {
@@ -110,13 +123,7 @@ export class DrizzleWatchProgressRepository implements WatchProgressRepository {
       .values(entries.map((entry) => ({ userId, ...entry })))
       .onConflictDoUpdate({
         target: [watchProgress.userId, watchProgress.unitId],
-        set: {
-          positionSeconds: newerWins(watchProgress.positionSeconds, "watch_progress"),
-          durationSeconds: sql`coalesce(${newerWins(watchProgress.durationSeconds, "watch_progress")}, ${watchProgress.durationSeconds}, excluded.duration_seconds)`,
-          completed: newerWins(watchProgress.completed, "watch_progress"),
-          watchedAt: sql`greatest(${watchProgress.watchedAt}, excluded.watched_at)`,
-          updatedAt: sql`greatest(${watchProgress.updatedAt}, excluded.updated_at)`,
-        },
+        set: progressMergeSet(watchProgress),
       });
   }
 
@@ -127,13 +134,7 @@ export class DrizzleWatchProgressRepository implements WatchProgressRepository {
       .values(entries.map((entry) => ({ usernameLower: username.toLowerCase(), ...entry })))
       .onConflictDoUpdate({
         target: [heldWatchHistory.usernameLower, heldWatchHistory.unitId],
-        set: {
-          positionSeconds: newerWins(heldWatchHistory.positionSeconds, "held_watch_history"),
-          durationSeconds: sql`coalesce(${newerWins(heldWatchHistory.durationSeconds, "held_watch_history")}, ${heldWatchHistory.durationSeconds}, excluded.duration_seconds)`,
-          completed: newerWins(heldWatchHistory.completed, "held_watch_history"),
-          watchedAt: sql`greatest(${heldWatchHistory.watchedAt}, excluded.watched_at)`,
-          updatedAt: sql`greatest(${heldWatchHistory.updatedAt}, excluded.updated_at)`,
-        },
+        set: progressMergeSet(heldWatchHistory),
       });
   }
 

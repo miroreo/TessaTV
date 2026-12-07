@@ -1,6 +1,6 @@
 import { readdir, rename, writeFile } from "node:fs/promises";
 import type { AppConfig } from "@tessatv/config";
-import type { LibraryRepository, SubtitleRepository } from "@tessatv/domain";
+import { errorMessage, type LibraryRepository, type SubtitleRepository } from "@tessatv/domain";
 import { probeMedia } from "@tessatv/streaming";
 import {
   discoverSidecars,
@@ -72,7 +72,7 @@ export function createSubtitleSweep(deps: SubtitleJobDeps): (() => Promise<Subti
       preferences,
       // Finishes inside pg-boss's default 15-minute job expiry, like the loudness scan.
       budgetMs: 10 * 60 * 1000,
-      onError: (error, unitId) => deps.warn({ unitId, error: error instanceof Error ? error.message : String(error) }, "subtitle fetch failed"),
+      onError: (error, unitId) => deps.warn({ unitId, error: errorMessage(error) }, "subtitle fetch failed"),
     });
 }
 
@@ -85,7 +85,7 @@ export function createSubtitleDiscovery(deps: Pick<SubtitleJobDeps, "subtitles" 
         try {
           return await readdir(directory);
         } catch (error) {
-          deps.warn({ directory, error: error instanceof Error ? error.message : String(error) }, "couldn't read a directory for subtitle files");
+          deps.warn({ directory, error: errorMessage(error) }, "couldn't read a directory for subtitle files");
           return null;
         }
       },

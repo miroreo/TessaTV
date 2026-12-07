@@ -1,3 +1,4 @@
+import { TEXT_SUBTITLE_FORMATS, type TextSubtitleFormat } from "@tessatv/domain";
 import chardet from "chardet";
 import { unzipSync } from "fflate";
 import iconv from "iconv-lite";
@@ -9,8 +10,8 @@ export interface SubtitleFile {
   readonly format: Exclude<SubtitleFormat, "zip">;
 }
 
-const TEXT_FORMATS = ["srt", "ass", "ssa", "vtt"] as const;
-type TextFormat = (typeof TEXT_FORMATS)[number];
+const TEXT_FORMATS = TEXT_SUBTITLE_FORMATS;
+type TextFormat = TextSubtitleFormat;
 
 function formatOf(fileName: string): TextFormat | null {
   const ext = fileName.split(".").pop()?.toLowerCase();

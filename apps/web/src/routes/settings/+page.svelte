@@ -8,12 +8,11 @@
     type LibraryScanStatus,
     type MaxStreamHeight,
     type OidcSettingsInput,
-    type ServerSettingsResponse,
   } from "@tessatv/domain";
   import { invalidateAll } from "$app/navigation";
   // Not `window`: this page is also rendered on the server.
   import { page } from "$app/state";
-  import { api } from "$lib/api.js";
+  import { api, errorMessage, patchSettings } from "$lib/api.js";
   import Icon from "$lib/Icon.svelte";
   import { onDestroy } from "svelte";
   import type { PageData } from "./$types.js";
@@ -42,7 +41,7 @@
       await invalidateAll();
       watchScan(); // adding a folder starts a scan
     } catch (cause) {
-      error = (cause as Error).message;
+      error = errorMessage(cause);
     } finally {
       adding = false;
     }
@@ -50,13 +49,23 @@
 
   async function removeFolder(folder: LibraryFolderSummary) {
     if (!confirm(`Stop scanning ${folder.path}? What's already in the library stays.`)) return;
-    await api<void>(fetch, `/api/library/folders/${folder.id}`, { method: "DELETE" });
-    await invalidateAll();
+    error = null;
+    try {
+      await api<void>(fetch, `/api/library/folders/${folder.id}`, { method: "DELETE" });
+      await invalidateAll();
+    } catch (cause) {
+      error = errorMessage(cause);
+    }
   }
 
   async function scanNow() {
-    liveScan = await api<LibraryScanStatus>(fetch, "/api/library/scan", { method: "POST" });
-    watchScan();
+    error = null;
+    try {
+      liveScan = await api<LibraryScanStatus>(fetch, "/api/library/scan", { method: "POST" });
+      watchScan();
+    } catch (cause) {
+      error = errorMessage(cause);
+    }
   }
 
   function watchScan() {
@@ -106,10 +115,10 @@
     savingHealth = true;
     healthError = null;
     try {
-      await api<ServerSettingsResponse>(fetch, "/api/settings", { method: "PATCH", body: JSON.stringify(change) });
+      await patchSettings(change);
       liveHealth = await api<FileHealthStatusResponse>(fetch, "/api/file-health");
     } catch (cause) {
-      healthError = (cause as Error).message;
+      healthError = errorMessage(cause);
     } finally {
       savingHealth = false;
     }
@@ -131,11 +140,11 @@
     settingsSaved = false;
     settingsError = null;
     try {
-      const saved = await api<ServerSettingsResponse>(fetch, "/api/settings", { method: "PATCH", body: JSON.stringify({ maxStreamHeight }) });
+      const saved = await patchSettings({ maxStreamHeight });
       maxStreamHeight = saved.maxStreamHeight as MaxStreamHeight | null;
       settingsSaved = true;
     } catch (cause) {
-      settingsError = (cause as Error).message;
+      settingsError = errorMessage(cause);
     } finally {
       savingSettings = false;
     }
@@ -166,15 +175,12 @@
     accelSaved = false;
     accelError = null;
     try {
-      await api<ServerSettingsResponse>(fetch, "/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ hardwareAccel: { enabled: accelEnabled, devices: accelDevices } }),
-      });
+      await patchSettings({ hardwareAccel: { enabled: accelEnabled, devices: accelDevices } });
       liveHardware = await api<HardwareAccelStatusResponse>(fetch, "/api/hardware-accel");
       await invalidateAll();
       accelSaved = true;
     } catch (cause) {
-      accelError = (cause as Error).message;
+      accelError = errorMessage(cause);
     } finally {
       savingAccel = false;
     }
@@ -224,11 +230,11 @@
       buttonLabel: sso.buttonLabel,
     };
     try {
-      await api<ServerSettingsResponse>(fetch, "/api/settings", { method: "PATCH", body: JSON.stringify({ oidc }) });
+      await patchSettings({ oidc });
       await invalidateAll();
       ssoMessage = { ok: true, text: sso.enabled ? "Saved. The login page now offers single sign-on." : "Saved (single sign-on is off)." };
     } catch (cause) {
-      ssoMessage = { ok: false, text: (cause as Error).message };
+      ssoMessage = { ok: false, text: errorMessage(cause) };
     } finally {
       savingSso = false;
     }
@@ -250,14 +256,11 @@
     savingJellyfin = true;
     jellyfinMessage = null;
     try {
-      await api<ServerSettingsResponse>(fetch, "/api/settings", {
-        method: "PATCH",
-        body: JSON.stringify({ jellyfin: { url: jellyfin.url, ...(jellyfin.apiKey ? { apiKey: jellyfin.apiKey } : {}) } }),
-      });
+      await patchSettings({ jellyfin: { url: jellyfin.url, ...(jellyfin.apiKey ? { apiKey: jellyfin.apiKey } : {}) } });
       await invalidateAll();
       jellyfinMessage = { ok: true, text: "Connected and saved." };
     } catch (cause) {
-      jellyfinMessage = { ok: false, text: (cause as Error).message };
+      jellyfinMessage = { ok: false, text: errorMessage(cause) };
     } finally {
       savingJellyfin = false;
     }
@@ -270,7 +273,7 @@
     try {
       importReport = await api<JellyfinImportResponse>(fetch, "/api/jellyfin/import", { method: "POST" });
     } catch (cause) {
-      jellyfinMessage = { ok: false, text: (cause as Error).message };
+      jellyfinMessage = { ok: false, text: errorMessage(cause) };
     } finally {
       importing = false;
     }

@@ -1,4 +1,4 @@
-import type { ApiErrorResponse } from "@tessatv/domain";
+import { api, errorMessage } from "./api.js";
 
 /** POSTs credentials to an auth endpoint; returns an error message, or null on success. */
 export async function submitCredentials(
@@ -6,12 +6,10 @@ export async function submitCredentials(
   username: string,
   password: string,
 ): Promise<string | null> {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, password }),
-  });
-  if (response.ok) return null;
-  const body = (await response.json().catch(() => null)) as ApiErrorResponse | null;
-  return body?.message ?? `Request failed (${response.status})`;
+  try {
+    await api<unknown>(fetch, url, { method: "POST", body: JSON.stringify({ username, password }) });
+    return null;
+  } catch (cause) {
+    return errorMessage(cause);
+  }
 }

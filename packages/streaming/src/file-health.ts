@@ -1,9 +1,9 @@
-import { access } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FILE_HEALTH_RECHECK_DAYS, type FileHealthRepository } from "@tessatv/domain";
 import { FfmpegProgressParser, type FfmpegProgress } from "./ffmpeg-progress.js";
+import { pathExists } from "./fs.js";
 import { probeMedia } from "./media-probe.js";
-import { runCommand, type CommandRunner } from "./process.js";
+import { lowPriority, runCommand, type CommandRunner } from "./process.js";
 
 export interface FileHealthCheckOptions {
   readonly ffmpegPath?: string;
@@ -39,10 +39,7 @@ export async function checkFileHealth(path: string, options: FileHealthCheckOpti
   const runner = options.runner ?? runCommand;
   const parser = new FfmpegProgressParser((progress) => options.onProgress?.(progress));
   const result = await runner(
-    "nice",
-    [
-      "-n", "19",
-      options.ffmpegPath ?? "ffmpeg",
+    ...lowPriority(options.ffmpegPath ?? "ffmpeg", [
       "-hide_banner", "-nostdin",
       "-v", "error", "-nostats", "-progress", "pipe:1",
       // Stop at the first hard decode error instead of reading on to the end.
@@ -52,7 +49,7 @@ export async function checkFileHealth(path: string, options: FileHealthCheckOpti
       // Optional (`?`) so a file with no audio isn't reported as broken.
       "-map", "0:v:0?", "-map", "0:a:0?",
       "-f", "null", "-",
-    ],
+    ]),
     {
       ...(options.signal ? { signal: options.signal } : {}),
       timeoutMs: options.timeoutMs ?? DEFAULT_CHECK_TIMEOUT_MS,
@@ -143,7 +140,7 @@ export class FileHealthMonitor {
   constructor(private readonly options: FileHealthMonitorOptions) {
     this.check = options.check ?? ((path, signal, onProgress, fullSpeed) => checkFileHealth(path, { signal, onProgress, fullSpeed }));
     this.duration = options.duration ?? ((path) => probeMedia(path).then((media) => media.durationSeconds, () => null));
-    this.exists = options.exists ?? ((path) => access(path).then(() => true, () => false));
+    this.exists = options.exists ?? pathExists;
     this.now = options.now ?? Date.now;
   }
 

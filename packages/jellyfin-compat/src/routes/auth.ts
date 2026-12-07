@@ -21,8 +21,18 @@ function field(body: unknown, name: string): string | null {
   return typeof value === "string" ? value : null;
 }
 
+/** These routes declare no query schema; Jellyfin clients may send anything. */
+function queryOf(request: FastifyRequest): Record<string, unknown> {
+  return request.query as Record<string, unknown>;
+}
+
+/** Who's calling: client, device and token, from the auth header or the query string. */
+function identityOf(request: FastifyRequest) {
+  return readClientIdentity(request.headers, queryOf(request));
+}
+
 function clientLabel(request: FastifyRequest): string {
-  const { client, device } = readClientIdentity(request.headers, request.query as Record<string, unknown>);
+  const { client, device } = identityOf(request);
   return [client, device].filter(Boolean).join(" on ") || "Jellyfin client";
 }
 
@@ -67,7 +77,7 @@ function userDto(user: PublicUser, server: JellyfinServerInfo): UserDto {
 }
 
 function authenticationResult(login: LoginResponse, server: JellyfinServerInfo, request: FastifyRequest): AuthenticationResult {
-  const identity = readClientIdentity(request.headers, request.query as Record<string, unknown>);
+  const identity = identityOf(request);
   return {
     User: userDto(login.user, server),
     SessionInfo: {
@@ -108,7 +118,7 @@ const unauthorized = (reply: FastifyReply) => reply.code(401).send();
 export function registerAuthRoutes(app: FastifyInstance, server: JellyfinServerInfo, auth: AuthService): void {
   /** Resolves the token a Jellyfin client presented, whichever way it sent it. */
   const authenticate = async (request: FastifyRequest) => {
-    const { token } = readClientIdentity(request.headers, request.query as Record<string, unknown>);
+    const { token } = identityOf(request);
     return token ? auth.authenticate(token) : null;
   };
 
@@ -133,7 +143,7 @@ export function registerAuthRoutes(app: FastifyInstance, server: JellyfinServerI
   app.get("/QuickConnect/Enabled", async () => true);
 
   app.post("/QuickConnect/Initiate", async (request) => {
-    const identity = readClientIdentity(request.headers, request.query as Record<string, unknown>);
+    const identity = identityOf(request);
     return quickConnectResult(
       auth.initiateQuickConnect({
         appName: identity.client ?? "Unknown",
@@ -146,7 +156,7 @@ export function registerAuthRoutes(app: FastifyInstance, server: JellyfinServerI
 
   // The device's poll: `Authenticated` flips to true once someone approves the code.
   app.get("/QuickConnect/Connect", async (request, reply) => {
-    const secret = (request.query as Record<string, unknown>)["secret"];
+    const secret = queryOf(request)["secret"];
     const pending = typeof secret === "string" ? auth.quickConnectStatus(secret) : null;
     return pending ? quickConnectResult(pending) : reply.code(404).send({ error: "Unknown quick connect secret" });
   });
@@ -155,7 +165,7 @@ export function registerAuthRoutes(app: FastifyInstance, server: JellyfinServerI
   app.post("/QuickConnect/Authorize", async (request, reply) => {
     const authenticated = await authenticate(request);
     if (!authenticated) return unauthorized(reply);
-    const code = (request.query as Record<string, unknown>)["code"];
+    const code = queryOf(request)["code"];
     if (typeof code !== "string") return reply.code(400).send();
     try {
       auth.authorizeQuickConnect(code, authenticated.user.id);

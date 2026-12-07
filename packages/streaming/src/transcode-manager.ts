@@ -1,3 +1,4 @@
+import { errorMessage } from "@tessatv/domain";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -279,7 +280,7 @@ export class TranscodeManager {
         await retry.dispose();
         throw retryError;
       }
-      return { session: retry, accel: fallback, hardwareError: (error as Error).message };
+      return { session: retry, accel: fallback, hardwareError: errorMessage(error) };
     }
   }
 

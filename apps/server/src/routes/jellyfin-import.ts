@@ -1,10 +1,11 @@
 import type { SecretBox } from "@tessatv/auth";
-import type {
-  JellyfinImportResponse,
-  LibraryRepository,
-  ServerSettingsRepository,
-  UserRepository,
-  WatchProgressRepository,
+import {
+  errorMessage,
+  type JellyfinImportResponse,
+  type LibraryRepository,
+  type ServerSettingsRepository,
+  type UserRepository,
+  type WatchProgressRepository,
 } from "@tessatv/domain";
 import { importWatchHistory, type JellyfinHistorySource } from "@tessatv/jellyfin-import";
 import type { FastifyInstance } from "fastify";
@@ -42,7 +43,7 @@ export function registerJellyfinImportRoutes(app: FastifyInstance, deps: Jellyfi
         progress: deps.progress,
       });
     } catch (error) {
-      await reply.code(502).send({ error: "jellyfin_import_failed", message: (error as Error).message });
+      await reply.code(502).send({ error: "jellyfin_import_failed", message: errorMessage(error) });
       return undefined;
     } finally {
       running = false;
