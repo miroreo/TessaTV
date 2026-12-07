@@ -1,3 +1,4 @@
+import { primaryLanguage } from "@tessatv/domain";
 import { iso6393 } from "iso-639-3";
 
 const THREE_TO_TWO = new Map<string, string>();
@@ -24,10 +25,7 @@ export function normalizeLanguage(code: string): string | null {
   return region && /^[A-Za-z]{2}$/.test(region) ? `${language}-${region.toUpperCase()}` : language;
 }
 
-/** `pt-BR` → `pt`. */
-export function primaryLanguage(code: string): string {
-  return code.split("-")[0] ?? code;
-}
+export { primaryLanguage };
 
 /**
  * `en` / `pt-BR` → `eng` / `por`, the three-letter form media files tag their tracks with, so a

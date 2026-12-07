@@ -1,4 +1,4 @@
-import type { LibraryNode, LibraryRepository, MediaFile, Unit } from "@tessatv/domain";
+import { type LibraryNode, type LibraryRepository, type MediaFile, sortTitleFor, type Unit } from "@tessatv/domain";
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
 import type { ScannedMovie } from "./scan-movies.js";
@@ -73,7 +73,7 @@ async function createLeafWithFile(
     kind: "leaf",
     parentId: params.parentId,
     title: params.title,
-    sortTitle: params.title.toLowerCase(),
+    sortTitle: sortTitleFor(params.title),
     sourceKey: params.sourceKey,
     externalIds: [],
     monitored: true,
@@ -170,7 +170,7 @@ async function findOrCreateCollection(
     kind: "collection",
     parentId,
     title,
-    sortTitle: title.toLowerCase(),
+    sortTitle: sortTitleFor(title),
     sourceKey,
     externalIds: [],
     monitored: true,

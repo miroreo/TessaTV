@@ -1,4 +1,6 @@
-import type { ApiErrorResponse, UnitProgress, UnitSummary } from "@tessatv/domain";
+import type { ApiErrorResponse, ServerSettingsResponse, UnitProgress, UnitSummary } from "@tessatv/domain";
+
+export { errorMessage } from "@tessatv/domain";
 
 export class ApiError extends Error {
   constructor(
@@ -19,6 +21,11 @@ export async function api<T>(fetcher: typeof fetch, url: string, init?: RequestI
     throw new ApiError(response.status, body?.message ?? body?.error ?? `Request failed (${response.status})`);
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+/** Saves a change to the server settings (admins only); returns them as saved. */
+export function patchSettings(change: object): Promise<ServerSettingsResponse> {
+  return api<ServerSettingsResponse>(fetch, "/api/settings", { method: "PATCH", body: JSON.stringify(change) });
 }
 
 /** "S1:E4" for episodes, nothing for movies. */

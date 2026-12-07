@@ -1,4 +1,4 @@
-import type { LoudnessRepository } from "@tessatv/domain";
+import { errorMessage, type LoudnessRepository } from "@tessatv/domain";
 import { probeMedia, type MediaProbe } from "./media-probe.js";
 import { runCommand, type CommandRunner } from "./process.js";
 
@@ -98,7 +98,7 @@ export async function measureMissingLoudness(options: LoudnessScanOptions): Prom
           integratedLufs: null,
           truePeakDbtp: null,
           measuredAt: new Date(now()),
-          error: (error as Error).message.slice(0, 500),
+          error: errorMessage(error).slice(0, 500),
         });
         failed += 1;
       }

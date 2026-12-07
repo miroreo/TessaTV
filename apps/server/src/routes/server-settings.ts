@@ -1,6 +1,7 @@
 import type { OidcClient, SecretBox } from "@tessatv/auth";
 import type { JellyfinHistorySource } from "@tessatv/jellyfin-import";
 import {
+  errorMessage,
   MAX_STREAM_HEIGHTS,
   type OidcSettings,
   type ServerSettings,
@@ -138,7 +139,7 @@ export function registerServerSettingsRoutes(server: FastifyInstance, deps: Serv
           } catch (error) {
             return reply.code(422).send({
               error: "issuer_unreachable",
-              message: `Couldn't load the provider's OpenID configuration from ${oidc.issuerUrl}: ${(error as Error).message}`,
+              message: `Couldn't load the provider's OpenID configuration from ${oidc.issuerUrl}: ${errorMessage(error)}`,
             });
           }
         }
@@ -156,7 +157,7 @@ export function registerServerSettingsRoutes(server: FastifyInstance, deps: Serv
         } catch (error) {
           return reply.code(422).send({
             error: "jellyfin_unreachable",
-            message: `Couldn't read users from ${url} with that API key: ${(error as Error).message}`,
+            message: `Couldn't read users from ${url} with that API key: ${errorMessage(error)}`,
           });
         }
         changes.jellyfin = { url, apiKeySealed };

@@ -1,5 +1,5 @@
 import type { SubtitleFile, SubtitleRepository, SubtitleSearchRecord, SubtitleSlot, WantedSubtitle } from "@tessatv/domain";
-import { subtitleSlotKey } from "@tessatv/domain";
+import { primaryLanguage, subtitleSlotKey } from "@tessatv/domain";
 import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "./db.js";
 import { subtitleBlacklist, subtitleFile, subtitleSearch } from "./schema.js";
@@ -44,7 +44,7 @@ export class DrizzleSubtitleRepository implements SubtitleRepository {
       await tx.execute(sql`
         delete from subtitle_search
         where unit_id = ${file.unitId}
-          and split_part(split_part(slot_key, '.', 1), '-', 1) = ${file.language.split("-")[0]!}
+          and split_part(split_part(slot_key, '.', 1), '-', 1) = ${primaryLanguage(file.language)}
           and (slot_key like '%.forced') = ${file.forced}
       `);
     });

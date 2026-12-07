@@ -12,3 +12,11 @@ export interface ExternalId {
   readonly entityId: string;
   readonly providerId: string;
 }
+
+/** The id `provider` gave this entity, if it has one. */
+export function externalIdFor(
+  entity: { readonly externalIds: readonly ExternalId[] },
+  provider: string,
+): ExternalId | undefined {
+  return entity.externalIds.find((externalId) => externalId.provider === provider);
+}

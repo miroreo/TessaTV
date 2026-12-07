@@ -1,3 +1,4 @@
+import { errorMessage } from "@tessatv/domain";
 import { AuthError, type PendingOidcSignIn } from "@tessatv/auth";
 import type { AuthService } from "@tessatv/auth";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
@@ -43,7 +44,7 @@ export function registerOidcRoutes(app: FastifyInstance, auth: AuthService, sso:
       });
       return reply.redirect(url.href);
     } catch (error) {
-      request.log.warn({ error: (error as Error).message }, "couldn't reach the SSO provider");
+      request.log.warn({ error: errorMessage(error) }, "couldn't reach the SSO provider");
       return failed(reply, "Couldn't reach the sign-in provider. Try again, or sign in with a password.");
     }
   });
@@ -76,7 +77,7 @@ export function registerOidcRoutes(app: FastifyInstance, auth: AuthService, sso:
       return reply.redirect(safeNextPath(request.cookies[NEXT_COOKIE]) ?? "/");
     } catch (error) {
       if (error instanceof AuthError) return failed(reply, error.message);
-      request.log.warn({ error: (error as Error).message }, "SSO sign-in failed");
+      request.log.warn({ error: errorMessage(error) }, "SSO sign-in failed");
       return failed(reply, "Sign-in failed. Try again, or sign in with a password.");
     }
   });

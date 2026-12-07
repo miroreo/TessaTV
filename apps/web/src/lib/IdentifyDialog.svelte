@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { IdentifyCandidatesResponse } from "@tessatv/domain";
-  import { api } from "$lib/api.js";
+  import { api, errorMessage } from "$lib/api.js";
   import Icon from "$lib/Icon.svelte";
 
   /**
@@ -25,7 +25,7 @@
       result = await api<IdentifyCandidatesResponse>(fetch, `/api/library/${nodeId}/metadata/candidates${params}`);
       typed = result.query;
     } catch (cause) {
-      error = (cause as Error).message;
+      error = errorMessage(cause);
     } finally {
       loading = false;
     }
@@ -48,7 +48,7 @@
       result = null;
       await oncomplete();
     } catch (cause) {
-      error = (cause as Error).message;
+      error = errorMessage(cause);
     } finally {
       applying = null;
     }

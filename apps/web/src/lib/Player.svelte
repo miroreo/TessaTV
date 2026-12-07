@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from "$app/navigation";
   import type { PlaybackInfoResponse, PlaybackSessionResponse as PlaybackSession } from "@tessatv/domain";
-  import { api, episodeCode, formatTime } from "$lib/api.js";
+  import { api, episodeCode, errorMessage, formatTime } from "$lib/api.js";
   import { detectCapabilities } from "$lib/capabilities.js";
   import Icon from "$lib/Icon.svelte";
   import StreamStats, { type FallbackEvent } from "$lib/StreamStats.svelte";
@@ -17,6 +17,7 @@
     setNormalize,
     setVolume,
   } from "$lib/preferences.js";
+  import { endTranscode, saveProgress } from "$lib/watched.js";
   import Hls from "hls.js";
   import { onDestroy, onMount } from "svelte";
 
@@ -150,7 +151,7 @@
   function leave() {
     if (session) {
       reportProgress(true);
-      if (session.transcodeId) void fetch(`/api/transcodes/${session.transcodeId}`, { method: "DELETE", keepalive: true });
+      if (session.transcodeId) endTranscode(session.transcodeId, { keepalive: true });
       session = null;
     }
     hls?.destroy();
@@ -163,7 +164,7 @@
     const requestedLevel = fallbackLevel;
     const previous = session;
     session = null;
-    if (previous?.transcodeId) void fetch(`/api/transcodes/${previous.transcodeId}`, { method: "DELETE" });
+    if (previous?.transcodeId) endTranscode(previous.transcodeId);
     try {
       const { capabilities } = detectCapabilities(Hls.isSupported());
       const next = await api<PlaybackSession>(fetch, `/api/playback/${unitId}/start`, {
@@ -184,7 +185,7 @@
       }
       attach(next, next.mode === "direct-play" ? startSeconds : 0);
     } catch (cause) {
-      error = (cause as Error).message;
+      error = errorMessage(cause);
       loading = false;
     } finally {
       fallingBack = false;
@@ -314,7 +315,7 @@
         fallbackLevel = Math.min(MAX_FALLBACK_LEVEL, fallbackLevel + 1);
         fallbacks = [...fallbacks, { level: fallbackLevel, reason: "transcode failed after a seek", atSeconds: clamped }];
         await start(clamped);
-      } else error = (cause as Error).message;
+      } else error = errorMessage(cause);
     }
   }
 
@@ -323,22 +324,13 @@
     const now = Date.now();
     if (!force && now - lastReport < PROGRESS_INTERVAL_MS) return;
     lastReport = now;
-    void fetch(`/api/progress/${unitId}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ positionSeconds: offset + video.currentTime, durationSeconds: duration }),
-      keepalive: true,
-    }).catch(() => {});
+    saveProgress(unitId, { positionSeconds: offset + video.currentTime, durationSeconds: duration }, { keepalive: true });
   }
 
   function onEnded() {
     // A transcode that's still catching up can "end" at its current edge; only trust the real end.
     if (duration && offset + video.currentTime < duration - 5) return;
-    void fetch(`/api/progress/${unitId}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ positionSeconds: duration, durationSeconds: duration, ended: true }),
-    });
+    saveProgress(unitId, { positionSeconds: duration, durationSeconds: duration, ended: true });
     // `ended` can fire more than once (seeking to the end again); never stack a second timer.
     if (info.next && !declinedNext && countdownTimer === undefined) {
       countdown = NEXT_COUNTDOWN_SECONDS;

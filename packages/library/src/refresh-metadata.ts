@@ -1,4 +1,5 @@
-import type { LibraryRepository } from "@tessatv/domain";
+import { externalIdFor, type LibraryRepository } from "@tessatv/domain";
+import { type NodeFailure, nodeFailure } from "./identify.js";
 import { listIdentifiableRoots, type MetadataProvidersByKind } from "./metadata-sweep.js";
 
 export interface MetadataRefreshResult {
@@ -6,11 +7,7 @@ export interface MetadataRefreshResult {
   readonly title: string;
 }
 
-export interface MetadataRefreshError {
-  readonly nodeId: string;
-  readonly title: string;
-  readonly message: string;
-}
+export type MetadataRefreshError = NodeFailure;
 
 export interface MetadataRefreshSummary {
   readonly refreshed: readonly MetadataRefreshResult[];
@@ -39,7 +36,7 @@ export async function refreshLibraryMetadata(
   let skipped = 0;
 
   for (const { node, mediaKind, provider } of roots) {
-    const existing = node.externalIds.find((externalId) => externalId.provider === provider.id);
+    const existing = externalIdFor(node, provider.id);
     if (!existing) {
       skipped++;
       continue;
@@ -51,7 +48,7 @@ export async function refreshLibraryMetadata(
         refreshed.push({ nodeId: node.id, title: details.title });
       }
     } catch (error) {
-      errors.push({ nodeId: node.id, title: node.title, message: error instanceof Error ? error.message : String(error) });
+      errors.push(nodeFailure(node, error));
     }
   }
 

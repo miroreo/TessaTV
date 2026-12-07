@@ -1,3 +1,4 @@
+import { errorMessage } from "@tessatv/domain";
 import * as client from "openid-client";
 import type { OidcIdentity } from "./auth-service.js";
 
@@ -97,7 +98,7 @@ async function discover(issuer: URL, config: OidcClientConfig): Promise<client.C
   try {
     return await attempt(issuer);
   } catch (error) {
-    if (!/issuer/i.test((error as Error).message)) throw error;
+    if (!/issuer/i.test(errorMessage(error))) throw error;
     const toggled = new URL(issuer);
     toggled.pathname = toggled.pathname.endsWith("/") ? toggled.pathname.slice(0, -1) || "/" : `${toggled.pathname}/`;
     if (toggled.href === issuer.href) throw error;
