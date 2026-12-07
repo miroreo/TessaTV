@@ -160,6 +160,16 @@ describe("auth routes", () => {
     }
   });
 
+  it("can't be bypassed by percent-encoding the path", async () => {
+    const app = buildTestApp();
+    for (const url of ["/%61pi/library", "/%41PI/Library", "/api/%6Cibrary", "/%61pi/library/x/children"]) {
+      const response = await app.inject({ method: "GET", url });
+      expect(response.statusCode, url).toBe(401);
+    }
+    // An encoded public route stays public.
+    expect((await app.inject({ method: "GET", url: "/api/auth/%73ession" })).statusCode).toBe(200);
+  });
+
   it("leaves non-/api routes public", async () => {
     const app = buildTestApp();
     expect((await app.inject({ method: "GET", url: "/health" })).statusCode).toBe(200);

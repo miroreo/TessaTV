@@ -59,8 +59,13 @@ export function registerAuthRoutes(
   // Locks down every /api route except the public ones above. Route-level config would be
   // easy to forget on a new route; deny-by-default can't be.
   app.addHook("onRequest", async (request, reply) => {
-    const path = request.url.split("?")[0]!.toLowerCase();
-    if (!path.startsWith("/api/") || PUBLIC_API_ROUTES.has(path)) return;
+    // Check the route the router matched as well as the raw URL: the router percent-decodes
+    // the path before matching, so `/%61pi/library` reaches `/api/library` while its raw URL
+    // doesn't start with `/api/`.
+    const rawPath = request.url.split("?")[0]!.toLowerCase();
+    const routePath = request.routeOptions.url?.toLowerCase();
+    const isApi = rawPath.startsWith("/api/") || routePath?.startsWith("/api/") === true;
+    if (!isApi || PUBLIC_API_ROUTES.has(routePath ?? rawPath)) return;
     const token = readSessionToken(request);
     const authenticated = token ? await auth.authenticate(token) : null;
     if (!authenticated) return reply.code(401).send({ error: "unauthorized" });
