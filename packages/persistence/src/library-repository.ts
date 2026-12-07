@@ -2,7 +2,7 @@ import type { ExternalId, LibraryNode, LibraryRepository, MediaFile, Unit, UnitL
 import { eq, isNull, sql } from "drizzle-orm";
 import type { Database } from "./db.js";
 import { loadExternalIds, loadExternalIdsGrouped, replaceExternalIds } from "./external-id-store.js";
-import { toDomainLibraryNode, toDomainMediaFile, toDomainUnit } from "./mappers.js";
+import { toDomainExternalId, toDomainLibraryNode, toDomainMediaFile, toDomainUnit } from "./mappers.js";
 import { externalId as externalIdTable, libraryNode as libraryNodeTable, mediaFile as mediaFileTable, unit as unitTable, watchProgress } from "./schema.js";
 
 export class DrizzleLibraryRepository implements LibraryRepository {
@@ -128,7 +128,7 @@ export class DrizzleLibraryRepository implements LibraryRepository {
       const key = `${row.entityType}:${row.entityId}`;
       idsByEntity.set(key, [
         ...(idsByEntity.get(key) ?? []),
-        { provider: row.provider, entityType: row.entityType as ExternalId["entityType"], entityId: row.entityId, providerId: row.providerId },
+        toDomainExternalId(row),
       ]);
     }
     return rows.map((row) => {

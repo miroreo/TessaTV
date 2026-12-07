@@ -1,7 +1,8 @@
-import { access, mkdtemp, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TranscodeVideoCodec } from "../client-capabilities.js";
+import { pathExists } from "../fs.js";
 import { runCommand, type CommandRunner } from "../process.js";
 import type { HardwareAccel, HardwareAccelKind, HardwareDecodeSupport } from "./hardware-accel.js";
 import { NvencAccel, nvencDeviceId, parseNvencDeviceId, type NvencCapabilities } from "./nvenc.js";
@@ -127,6 +128,18 @@ async function probeDecodeSupport(
   }
 }
 
+/** The codecs whose encoder runs a tiny test encode, probed in parallel. `argsFor` builds the
+ * ffmpeg arguments for one encoder; the GPU-specific parts differ, the loop doesn't. */
+async function probeEncoders(
+  succeeds: (args: string[]) => Promise<boolean>,
+  encoders: Readonly<Record<TranscodeVideoCodec, string>>,
+  argsFor: (encoder: string) => string[],
+): Promise<TranscodeVideoCodec[]> {
+  const entries = Object.entries(encoders) as [TranscodeVideoCodec, string][];
+  const results = await Promise.all(entries.map(async ([codec, encoder]) => ((await succeeds(argsFor(encoder))) ? codec : null)));
+  return results.filter((codec): codec is TranscodeVideoCodec => codec !== null);
+}
+
 /**
  * Probes a VAAPI device by actually running tiny encodes/decodes against it, rather than
  * trusting `ffmpeg -encoders` (which only lists what was compiled in) or a per-vendor table.
@@ -142,22 +155,16 @@ export async function detectVaapiCapabilities(options: HardwareAccelOptions = {}
   const deviceArgs = ["-init_hw_device", `vaapi=va:${device}`];
   const succeeds = commandSucceeds(ffmpeg, run);
 
-  const encodeResults = await Promise.all(
-    (Object.entries(VAAPI_ENCODERS) as [TranscodeVideoCodec, string][]).map(async ([codec, encoder]) => {
-      const ok = await succeeds([
-        "-hide_banner", "-v", "error",
-        ...deviceArgs,
-        "-filter_hw_device", "va",
-        ...TEST_SOURCE,
-        "-vf", "format=nv12,hwupload",
-        "-c:v", encoder,
-        "-f", "null",
-        "-",
-      ]);
-      return ok ? codec : null;
-    }),
-  );
-  const encode = encodeResults.filter((codec): codec is TranscodeVideoCodec => codec !== null);
+  const encode = await probeEncoders(succeeds, VAAPI_ENCODERS, (encoder) => [
+    "-hide_banner", "-v", "error",
+    ...deviceArgs,
+    "-filter_hw_device", "va",
+    ...TEST_SOURCE,
+    "-vf", "format=nv12,hwupload",
+    "-c:v", encoder,
+    "-f", "null",
+    "-",
+  ]);
   if (encode.length === 0) return null;
   const deviceName = await vaapiDeviceName(ffmpeg, device, run);
 
@@ -202,21 +209,15 @@ export async function detectNvencCapabilities(options: HardwareAccelOptions = {}
   const device = options.nvencDevice ?? 0;
   const succeeds = commandSucceeds(ffmpeg, run);
 
-  const encodeResults = await Promise.all(
-    (Object.entries(NVENC_ENCODERS) as [TranscodeVideoCodec, string][]).map(async ([codec, encoder]) => {
-      const ok = await succeeds([
-        "-hide_banner", "-v", "error",
-        ...TEST_SOURCE,
-        "-vf", "format=nv12",
-        "-c:v", encoder,
-        "-gpu", String(device),
-        "-f", "null",
-        "-",
-      ]);
-      return ok ? codec : null;
-    }),
-  );
-  const encode = encodeResults.filter((codec): codec is TranscodeVideoCodec => codec !== null);
+  const encode = await probeEncoders(succeeds, NVENC_ENCODERS, (encoder) => [
+    "-hide_banner", "-v", "error",
+    ...TEST_SOURCE,
+    "-vf", "format=nv12",
+    "-c:v", encoder,
+    "-gpu", String(device),
+    "-f", "null",
+    "-",
+  ]);
   if (encode.length === 0) return null;
 
   const decode = await probeDecodeSupport(
@@ -275,10 +276,7 @@ async function selectVaapiAccel(
   software: HardwareAccel,
 ): Promise<{ accel: HardwareAccel; error?: never } | { accel?: never; error: string }> {
   const device = options.vaapiDevice ?? DEFAULT_VAAPI_DEVICE;
-  const deviceExists = await access(device).then(
-    () => true,
-    () => false,
-  );
+  const deviceExists = await pathExists(device);
   const capabilities = deviceExists ? await detectVaapiCapabilities({ ...options, vaapiDevice: device }) : null;
   if (capabilities) {
     return { accel: new VaapiAccel(capabilities, software, { hardwareDecode: options.vaapiHardwareDecode === true }) };

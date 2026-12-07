@@ -1,9 +1,9 @@
 import { AuthError, type AuthErrorCode, type AuthService, QUICK_CONNECT_TTL_MS } from "@tessatv/auth";
 import type { LoginResponse, PairingPollResponse, PairingResponse, PublicUser, SessionResponse } from "@tessatv/domain";
-import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { clearSessionCookie, readSessionToken, setSessionCookie } from "../session-token.js";
+import { clearSessionCookie, clientName, readSessionToken, setSessionCookie } from "../session-token.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -35,10 +35,6 @@ const ERROR_STATUS: Record<AuthErrorCode, number> = {
 };
 
 const credentialsSchema = { body: z.object({ username: z.string(), password: z.string() }) };
-
-function clientName(request: FastifyRequest): string | null {
-  return request.headers["user-agent"]?.slice(0, 200) ?? null;
-}
 
 async function sendAuthError(reply: FastifyReply, error: unknown) {
   if (!(error instanceof AuthError)) throw error;

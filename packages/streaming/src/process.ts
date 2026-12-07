@@ -27,6 +27,16 @@ export interface CommandResult {
   readonly stderr: string;
 }
 
+/** Why a command that exited non-zero failed: what it printed to stderr, or its exit code when it printed nothing. */
+export function failureDetail(result: CommandResult): string {
+  return result.stderr.trim() || `exit code ${result.exitCode}`;
+}
+
+/** Runs `command` at the lowest CPU priority, so background scans yield to playback. Spread into a runner call. */
+export function lowPriority(command: string, args: readonly string[]): [string, string[]] {
+  return ["nice", ["-n", "19", command, ...args]];
+}
+
 export interface CommandRunOptions {
   /** Kills the command when aborted. */
   readonly signal?: AbortSignal;

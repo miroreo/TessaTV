@@ -1,6 +1,6 @@
 import { type LibraryNode, type LibraryRepository, type MediaFile, sortTitleFor, type Unit } from "@tessatv/domain";
 import { randomUUID } from "node:crypto";
-import { access } from "node:fs/promises";
+import { pathExists } from "./fs.js";
 import type { ScannedMovie } from "./scan-movies.js";
 import type { ScannedSeries } from "./scan-shows.js";
 
@@ -16,7 +16,43 @@ export interface ImportOptions {
   readonly exists?: (path: string) => Promise<boolean>;
 }
 
-const pathExists = (path: string) => access(path).then(() => true, () => false);
+/** A node as the importer first creates it: unidentified, monitored, no quality profile. */
+function newNode(
+  fields: Pick<LibraryNode, "id" | "kind" | "parentId" | "mediaType" | "title" | "sourceKey">,
+  now: Date,
+): LibraryNode {
+  return {
+    id: fields.id,
+    mediaType: fields.mediaType,
+    kind: fields.kind,
+    parentId: fields.parentId,
+    title: fields.title,
+    sortTitle: sortTitleFor(fields.title),
+    sourceKey: fields.sourceKey,
+    externalIds: [],
+    monitored: true,
+    qualityProfileId: null,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+/** A file found by a scan; codecs and resolution are filled in later by probing. */
+function newMediaFile(unitId: string, scanned: { filePath: string; sizeBytes: number; container: string }, importedAt: Date): MediaFile {
+  return {
+    id: randomUUID(),
+    unitId,
+    path: scanned.filePath,
+    container: scanned.container,
+    videoCodec: null,
+    audioCodec: null,
+    resolutionWidth: null,
+    resolutionHeight: null,
+    sizeBytes: scanned.sizeBytes,
+    checksum: null,
+    importedAt,
+  };
+}
 
 /**
  * Matches on `sourceKey`, never `title` — `title` gets overwritten with a provider's
@@ -67,21 +103,7 @@ async function createLeafWithFile(
 ): Promise<void> {
   const now = new Date();
   const nodeId = randomUUID();
-  const node: LibraryNode = {
-    id: nodeId,
-    mediaType: params.mediaType,
-    kind: "leaf",
-    parentId: params.parentId,
-    title: params.title,
-    sortTitle: sortTitleFor(params.title),
-    sourceKey: params.sourceKey,
-    externalIds: [],
-    monitored: true,
-    qualityProfileId: null,
-    createdAt: now,
-    updatedAt: now,
-  };
-  await repository.createNode(node);
+  await repository.createNode(newNode({ ...params, id: nodeId, kind: "leaf" }, now));
 
   const unitId = randomUUID();
   const unit: Unit = {
@@ -98,23 +120,10 @@ async function createLeafWithFile(
   };
   await repository.createUnit(unit);
 
-  const fileId = randomUUID();
-  const file: MediaFile = {
-    id: fileId,
-    unitId,
-    path: params.filePath,
-    container: params.container,
-    videoCodec: null,
-    audioCodec: null,
-    resolutionWidth: null,
-    resolutionHeight: null,
-    sizeBytes: params.sizeBytes,
-    checksum: null,
-    importedAt: now,
-  };
+  const file = newMediaFile(unitId, params, now);
   await repository.createMediaFile(file);
 
-  await repository.updateUnit({ ...unit, mediaFileId: fileId, availability: "available", updatedAt: new Date() });
+  await repository.updateUnit({ ...unit, mediaFileId: file.id, availability: "available", updatedAt: new Date() });
 }
 
 /**
@@ -135,19 +144,7 @@ async function relinkIfReplaced(
   if (current?.path === scanned.filePath) return false;
   if (current && (await exists(current.path))) return false;
 
-  const file: MediaFile = {
-    id: randomUUID(),
-    unitId: unit.id,
-    path: scanned.filePath,
-    container: scanned.container,
-    videoCodec: null,
-    audioCodec: null,
-    resolutionWidth: null,
-    resolutionHeight: null,
-    sizeBytes: scanned.sizeBytes,
-    checksum: null,
-    importedAt: new Date(),
-  };
+  const file = newMediaFile(unit.id, scanned, new Date());
   await repository.createMediaFile(file);
   await repository.updateUnit({ ...unit, mediaFileId: file.id, availability: "available", updatedAt: new Date() });
   return true;
@@ -163,21 +160,7 @@ async function findOrCreateCollection(
   const existing = await findChildBySourceKey(repository, parentId, sourceKey);
   if (existing) return existing;
 
-  const now = new Date();
-  const node: LibraryNode = {
-    id: randomUUID(),
-    mediaType,
-    kind: "collection",
-    parentId,
-    title,
-    sortTitle: sortTitleFor(title),
-    sourceKey,
-    externalIds: [],
-    monitored: true,
-    qualityProfileId: null,
-    createdAt: now,
-    updatedAt: now,
-  };
+  const node = newNode({ id: randomUUID(), kind: "collection", parentId, mediaType, title, sourceKey }, new Date());
   await repository.createNode(node);
   return node;
 }

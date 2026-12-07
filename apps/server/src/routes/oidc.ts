@@ -2,7 +2,7 @@ import { errorMessage } from "@tessatv/domain";
 import { AuthError, type PendingOidcSignIn } from "@tessatv/auth";
 import type { AuthService } from "@tessatv/auth";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
-import { setSessionCookie } from "../session-token.js";
+import { clientName, cookieOptions, setSessionCookie } from "../session-token.js";
 import { OIDC_CALLBACK_PATH, oidcClientConfig, type SsoDependencies } from "../sso.js";
 
 const PENDING_COOKIE = "tessatv_oidc";
@@ -22,8 +22,7 @@ function failed(reply: FastifyReply, message: string) {
 }
 
 function pendingCookieOptions(request: FastifyRequest) {
-  // Lax, not strict: the provider's redirect back is a cross-site top-level navigation.
-  return { path: "/api/auth/oidc", httpOnly: true, sameSite: "lax", secure: request.protocol === "https" } as const;
+  return cookieOptions(request, "/api/auth/oidc");
 }
 
 /**
@@ -70,7 +69,7 @@ export function registerOidcRoutes(app: FastifyInstance, auth: AuthService, sso:
       const result = await auth.signInWithOidc(
         identity,
         { adminGroup: oidc.adminGroup, requiredGroup: oidc.requiredGroup },
-        request.headers["user-agent"]?.slice(0, 200) ?? null,
+        clientName(request),
       );
       if (result.created) await sso.onAccountCreated?.(result.user);
       setSessionCookie(request, reply, result.token);

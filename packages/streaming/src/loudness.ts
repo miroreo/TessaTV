@@ -1,6 +1,6 @@
 import { errorMessage, type LoudnessRepository } from "@tessatv/domain";
 import { probeMedia, type MediaProbe } from "./media-probe.js";
-import { runCommand, type CommandRunner } from "./process.js";
+import { lowPriority, runCommand, type CommandRunner } from "./process.js";
 
 export interface LoudnessResult {
   readonly integratedLufs: number | null;
@@ -32,16 +32,14 @@ export async function measureLoudness(
   options: LoudnessOptions = {},
 ): Promise<LoudnessResult> {
   const runner = options.runner ?? runCommand;
-  const result = await runner("nice", [
-    "-n", "19",
-    options.ffmpegPath ?? "ffmpeg",
+  const result = await runner(...lowPriority(options.ffmpegPath ?? "ffmpeg", [
     "-hide_banner", "-nostdin",
     "-i", path,
     "-map", `0:${streamIndex}`,
     "-vn", "-sn", "-dn",
     "-af", "ebur128=peak=true:framelog=quiet",
     "-f", "null", "-",
-  ]);
+  ]));
   if (result.exitCode !== 0) {
     throw new Error(`Loudness measurement failed for ${path}: ${result.stderr.trim().split("\n").at(-1) ?? `exit ${result.exitCode}`}`);
   }

@@ -1,6 +1,15 @@
 import type { ExternalId, LibraryNode, MediaFile, QualityDefinition, QualityProfile, Unit } from "@tessatv/domain";
 import type { InferSelectModel } from "drizzle-orm";
-import type { libraryNode, mediaFile, qualityDefinition, qualityProfile, unit } from "./schema.js";
+import type { externalId, libraryNode, mediaFile, qualityDefinition, qualityProfile, unit } from "./schema.js";
+
+export function toDomainExternalId(row: InferSelectModel<typeof externalId>): ExternalId {
+  return {
+    provider: row.provider,
+    entityType: row.entityType as ExternalId["entityType"],
+    entityId: row.entityId,
+    providerId: row.providerId,
+  };
+}
 
 export function toDomainLibraryNode(
   row: InferSelectModel<typeof libraryNode>,

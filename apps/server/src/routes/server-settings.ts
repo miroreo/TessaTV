@@ -60,6 +60,21 @@ const oidcInput = z.object({
 const jellyfinInput = z.object({ url: httpUrl, apiKey: z.string().trim().min(1).optional() });
 
 /** Never sends a secret back, sealed or not: only whether one is set. */
+/** `https://host/` → `https://host`, so stored base URLs join paths the same way. */
+function stripTrailingSlashes(url: string): string {
+  return url.replace(/\/+$/, "");
+}
+
+/**
+ * A secret field of a settings form: a newly entered value is sealed, a blank one keeps what was
+ * saved. Returns the sealed value to store and its plaintext, null when there is none (or the
+ * saved one no longer opens, e.g. after APP_SECRET changed).
+ */
+function sealOrKeep(box: SecretBox, entered: string | undefined, saved: string | undefined): { sealed: string; plain: string | null } {
+  const sealed = entered ? box.seal(entered) : (saved ?? "");
+  return { sealed, plain: box.open(sealed) };
+}
+
 function publicView(settings: ServerSettings): ServerSettingsResponse {
   const { oidc } = settings;
   return {
@@ -111,14 +126,13 @@ export function registerServerSettingsRoutes(server: FastifyInstance, deps: Serv
       if (input) {
         if (!deps.sso) return reply.code(503).send({ error: "sso_unavailable", message: "Single sign-on isn't available on this server" });
         const saved = (await settings.get()).oidc;
-        const clientSecretSealed = input.clientSecret ? deps.sso.clientSecrets.seal(input.clientSecret) : (saved?.clientSecretSealed ?? "");
-        const clientSecret = deps.sso.clientSecrets.open(clientSecretSealed);
+        const { sealed: clientSecretSealed, plain: clientSecret } = sealOrKeep(deps.sso.clientSecrets, input.clientSecret, saved?.clientSecretSealed);
         if (clientSecret === null) {
           return reply.code(400).send({ error: "missing_client_secret", message: "Enter the client secret from your provider" });
         }
         let oidc: OidcSettings = {
           enabled: input.enabled,
-          publicUrl: input.publicUrl.replace(/\/+$/, ""),
+          publicUrl: stripTrailingSlashes(input.publicUrl),
           issuerUrl: input.issuerUrl,
           clientId: input.clientId,
           clientSecretSealed,
@@ -148,9 +162,8 @@ export function registerServerSettingsRoutes(server: FastifyInstance, deps: Serv
       if (jellyfinChange) {
         if (!deps.jellyfin) return reply.code(503).send({ error: "jellyfin_unavailable", message: "Jellyfin import isn't available on this server" });
         const saved = (await settings.get()).jellyfin;
-        const url = jellyfinChange.url.replace(/\/+$/, "");
-        const apiKeySealed = jellyfinChange.apiKey ? deps.jellyfin.apiKeys.seal(jellyfinChange.apiKey) : (saved?.apiKeySealed ?? "");
-        const apiKey = deps.jellyfin.apiKeys.open(apiKeySealed);
+        const url = stripTrailingSlashes(jellyfinChange.url);
+        const { sealed: apiKeySealed, plain: apiKey } = sealOrKeep(deps.jellyfin.apiKeys, jellyfinChange.apiKey, saved?.apiKeySealed);
         if (apiKey === null) return reply.code(400).send({ error: "missing_api_key", message: "Enter an API key from the Jellyfin dashboard" });
         try {
           await deps.jellyfin.sourceFor(url, apiKey).listUsers();
